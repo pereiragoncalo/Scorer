@@ -104,15 +104,18 @@ def schedule(book):
         if not cup.national:cup.last_week=max((f['week']for f in cup.fixtures),default=cup.last_week)
     book._club_scheduled_count=count
 
-def set_week(c,week):
+def set_week(c,week,token=None):
     previous=c.week
+    previous_coach=c.preparation_coach_uid
     held=c.coach_meeting_held
     reserved=c.training_session_week==previous
     last=c.fixture_history[-1]if c.fixture_history else None
     completed=bool(last and last.get('season',c.season)==c.season and last.get('played')and(date.fromisoformat(last['date'])-date(c.season,7,12)).days//7==previous)
     c.week=week
-    if previous!=week:
-        if held and(reserved or not completed):c.coach_state['meeting']['key']=c.coach_key
+    if token is not None:
+        c.preparation_token=token
+    if previous!=week and previous_coach==c.preparation_coach_uid:
+        if held and(reserved or not completed):c._current_coach_state()['meeting']['key']=c.coach_key
         # Retiming the next appearance must not discard its already-reserved practice.
         for field in ('last_training_week','training_session_week'):
             if getattr(c,field,-1)==previous:setattr(c,field,week)

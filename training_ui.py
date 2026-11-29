@@ -42,9 +42,9 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
 class LockerPortrait(FloatLayout):
- def __init__(self,kit,**kwargs):
+ def __init__(self,kit,room='assets/training/locker_room.png',**kwargs):
   super().__init__(**kwargs)
-  self.room=Image(source='assets/training/locker_room.png',fit_mode='contain',size_hint=(None,None))
+  self.room=Image(source=room,fit_mode='contain',size_hint=(None,None))
   self.room.texture.mag_filter = self.room.texture.min_filter = 'nearest'
   self.add_widget(self.room)
   self.player=ClubTrainingPlayer(kit,size_hint=(None,None));self.add_widget(self.player)
@@ -62,12 +62,15 @@ class TrainingScreen(BoxLayout):
   super().__init__(orientation='vertical',padding=dp(12),spacing=dp(8));self.menu=menu;g=menu.game;c=g.career;self.loc=g.i18n
   from player_development import NAMES,needed
   self.header=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(8));self.add_widget(self.header)
-  self.title=self.label('TRAINING',20,GREEN);self.title.size_hint_y=1;self.header.add_widget(self.title)
+  from match_preparation import national_camp
+  camp = national_camp(c)
+  title = self.loc.tr('National team training') + ' · ' + self.loc.country(c.nationality) if camp else 'TRAINING'
+  self.title=self.label(title,18 if camp else 20,GREEN,not camp);self.title.size_hint_y=1;self.header.add_widget(self.title)
   self.help=MenuTile('HELP',lambda:menu.action('help'),size_hint=(None,None));self.help.width=dp(64);self.help.height=dp(48);self.header.add_widget(self.help)
   self.back=MenuTile('BACK',lambda:menu.action('hub'),size_hint=(None,None));self.back.width=dp(76);self.back.height=dp(48);self.header.add_widget(self.back)
   body=BoxLayout(spacing=dp(12));self.add_widget(body)
   left=BoxLayout(orientation='vertical',size_hint_x=.55,spacing=dp(4));body.add_widget(left)
-  self.portrait=portrait=LockerPortrait(c.kit_for_club(c.club) if c.club else ((.2,.4,.7,1),)*3);left.add_widget(portrait);self.room=portrait.room;self.player=portrait.player
+  self.portrait=portrait=LockerPortrait(c.preparation_kit(), room='assets/training/national_camp.png' if camp else 'assets/training/locker_room.png');left.add_widget(portrait);self.room=portrait.room;self.player=portrait.player
   self.controls=BoxLayout(orientation='vertical',size_hint_x=.45,spacing=dp(8));body.add_widget(self.controls)
   self.focus=self.label(NAMES[c.training_focus],18,GREEN);self.controls.add_widget(self.focus)
   used=c.trained_this_week;resumable=c.training_session_week==c.week and not used

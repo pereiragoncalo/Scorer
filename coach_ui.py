@@ -23,6 +23,9 @@ class CoachScreen(FloatLayout):
         from title_events import pending,needs_focus
         event=pending(c) if menu.game.view=='title_coach' else None
         self.is_title=event is not None;self.is_private=menu.game.view=='private_coach';self.requires_focus=not self.is_private and (not self.is_title or needs_focus(c))
+        from match_preparation import national_camp, finals_camp
+        camp = national_camp(c) if not self.is_title and not self.is_private else None
+        special = bool(camp and finals_camp(c))
         closing=self.loc.tr('Choose one of these two training focuses for the week.' if self.requires_focus else 'This title belongs to everyone. Enjoy the moment with the supporters.')
         if self.is_private:closing=self.loc.tr('The club has received a transfer offer. Consider your role and the next step in your career.' if c.life['private_meeting']=='offer' else 'You have gone five or more games without a goal. Let us review your movement, composure and finishing together.')
         from coach_feedback import translate
@@ -36,12 +39,20 @@ class CoachScreen(FloatLayout):
         self.short_text='\n\n'.join((first(translate(self.loc,c.coach_team_feedback())),c.player_name+': '+individual_short,closing))
         self.title=self.label(self.loc.tr("CHAMPIONS' TEAM TALK" if self.is_title else 'INDIVIDUAL MEETING' if self.is_private else 'WEEKLY TEAM TALK'),GREEN)
         self.style_text=self.loc.tr(STYLES[self.meeting['style']])
+        if camp:
+            title = self.loc.tr('Final tournament team talk' if special else 'National team talk')
+            self.title.text = f'{title} · {self.loc.country(c.nationality)}'
+            self.title.font_name = self.loc.font(self.title.text)
+            self.style_text = self.loc.competition(c, camp.title)
         self.style=self.label(self.style_text,MUTED)
         recent=c._current_coach_state()['recent']
         self.recent=self.label(event['title'] if self.is_title else self.loc.tr('{goals} goals / {games} games · Trust {trust}/100 · {role}',goals=sum(recent),games=len(recent),trust=c.coach_trust,role=self.loc.tr(c.team_role)),MUTED)
+        if camp:
+            self.recent.text = self.loc.tr('National team camp')
         self.feedback=self.label('',INK)
         self.closing=self.label('',INK);self.closing.halign='justify'
-        self.portrait=Image(source='assets/coaches/team_talk.png',fit_mode='contain',size_hint=(None,None))
+        artwork = ('finals_talk' if special else 'national_talk') if camp else 'team_talk'
+        self.portrait=Image(source=f'assets/coaches/{artwork}.png',fit_mode='contain',size_hint=(None,None))
         self.portrait.texture.mag_filter = self.portrait.texture.min_filter = 'nearest'
         self.add_widget(self.portrait)
         from kivy.uix.widget import Widget

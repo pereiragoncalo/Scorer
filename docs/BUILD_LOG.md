@@ -1,3 +1,19 @@
+## 2026-11-29 — National camp and next-match competition
+
+The normal and compact career hubs show the next match's competition. An official
+national fixture routes preparation to a separate national coach state and uses
+the national team's colours, training ground and illustrated locker room. The
+fixture scheduler remains responsible for releasing the player back to club
+duty. Club meetings and national meetings keep separate saved records, and
+national finals use a separate pixel-art briefing scene. Training still has
+three shots and uses the existing resume and completion rules.
+
+Validated 10 Kivy tests and 39 calendar, call-up and localization tests. A
+separate live scheduler test verified national preparation, saved mid-session
+progress, completion and return to the club preparation context. The review PDF
+contains all 24 Lifestyle items, scene artwork and Kivy screenshots. Android
+build and device verification remain pending.
+
 ## 2026-11-29 — Retro career menu and fixture navigation
 
 The World standings action opens the current-season competition picker. Selected

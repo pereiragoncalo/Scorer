@@ -1074,8 +1074,15 @@ class MainDashboard(BoxLayout):
         self.match = EdgePanel(orientation='vertical', size_hint_x=0.66)
         fixture = c.next_match()
         from club_calendar import upcoming_date
-        self.match.add_widget(BoundedLabel(text='NEXT MATCH · ' + menu.game.i18n.date(upcoming_date(c,fixture)), color=GREEN, font_size=sp(10),
-                                          bold=True, size_hint_y=None, height=dp(16)))
+        from match_preparation import competition_name
+        if fixture:
+            loc = menu.game.i18n
+            caption = f"{loc.tr('NEXT MATCH')} · {loc.date(upcoming_date(c, fixture))}"
+            self.match.add_widget(BoundedLabel(text=caption, localize=False, color=GREEN, font_size=sp(10),
+                                               bold=True, size_hint_y=None, height=dp(16)))
+            self.match.add_widget(BoundedLabel(text=competition_name(c, fixture, loc), localize=False,
+                                               color=GREEN, font_size=sp(13), bold=True,
+                                               size_hint_y=None, height=dp(20)))
         teams = BoxLayout(spacing=dp(8))
         home = c.display_club(fixture[1]) if fixture else 'Season complete'
         away = c.display_club(fixture[2]) if fixture else ''

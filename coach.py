@@ -130,12 +130,26 @@ class CoachCareer:
         return PORTRAITS[appearance_for(uid,self.coach_appearance)['portrait']]
 
     @property
+    def preparation_coach_uid(self):
+        from match_preparation import national_camp
+        if national_camp(self):
+            return 'nation:' + self.nationality
+        return self.club.uid if self.club else ''
+
+    @property
     def coach_key(self):
-        return f'{self.season}:{self.week}:{self.club.uid}' if self.club else ''
+        uid = self.preparation_coach_uid
+        if uid.startswith('nation:'):
+            return f'{self.season}:{uid}:{self.preparation_token}'
+        return f'{self.season}:{self.week}:{uid}' if uid else ''
+
+    def _coach_slot(self):
+        return 'national_coach_state' if self.preparation_coach_uid.startswith('nation:') else 'coach_state'
 
     def _current_coach_state(self):
-        uid=self.club.uid if self.club else ''
-        return self.coach_state if self.coach_state['club']==uid else fresh_state(uid)
+        uid = self.preparation_coach_uid
+        state = getattr(self, self._coach_slot())
+        return state if state['club'] == uid else fresh_state(uid)
 
     @property
     def coach_meeting_held(self):
@@ -148,7 +162,7 @@ class CoachCareer:
         return bool(self.club and not self.free_agent and not self.coach_meeting_held)
 
     def coach_conversation(self):
-        m=conversation(self._current_coach_state(),self.coach_key,self.club.uid if self.club else '')
+        m=conversation(self._current_coach_state(),self.coach_key,self.preparation_coach_uid)
         m.setdefault('options',list(self.coach_focus_options()))
         from title_events import pending
         event=pending(self)
@@ -159,7 +173,7 @@ class CoachCareer:
         from player_development import FOCI
         state=self._current_coach_state();m=state['meeting']
         if self.coach_meeting_held:return tuple(m['options'])
-        if state['drought']>=3:return ('low','placed') if style_for(self.club.uid)%2==0 else ('placed','low')
+        if state['drought']>=3:return ('low','placed') if style_for(self.preparation_coach_uid)%2==0 else ('placed','low')
         # Persistent state + week/club identity, never the gameplay random stream.
         skills=self.development['skills']
         ordered=sorted(FOCI,key=lambda f:(skills[f]['level'],skills[f]['xp'],hashlib.sha256((self.coach_key+':focus:'+f).encode()).hexdigest()))
@@ -170,11 +184,11 @@ class CoachCareer:
         event=pending(self)
         if event and event['stage']=='coach':return TITLE_TEAM_FEEDBACK[style_for(event['team_uid'])]
         state=self._current_coach_state();count=state['games']-state['feedback_game']
-        own=self.club.uid if self.club else '';name=self.club.name if self.club else ''
+        own=self.preparation_coach_uid;name=self.nationality if own.startswith('nation:') else self.club.name if self.club else ''
         rows=[]
         for row in reversed(self.fixture_history):
             h,a=row.get('home_uid',''),row.get('away_uid','')
-            if h.startswith('nation:') or a.startswith('nation:'):continue
+            if (h.startswith('nation:') or a.startswith('nation:')) != own.startswith('nation:'):continue
             side=0 if h==own or row.get('home')==name else 1 if a==own or row.get('away')==name else None
             if side is None:continue
             import re
@@ -191,7 +205,7 @@ class CoachCareer:
     def coach_individual_feedback(self):
         if self._current_coach_state()['recent'] and self._current_coach_state()['recent'][-1]>=3:
             from coach_feedback import HAT_TRICK
-            return HAT_TRICK[style_for(self.club.uid if self.club else '')]
+            return HAT_TRICK[style_for(self.preparation_coach_uid)]
         from title_events import pending
         event=pending(self)
         if event and event['stage']=='coach':return TITLE_INDIVIDUAL_FEEDBACK[style_for(event['team_uid'])]
@@ -209,16 +223,16 @@ class CoachCareer:
         # explicit choice before enabling its completion action.
         focus=options[0] if focus is None else focus
         if focus not in options:return False
-        previous=self.coach_state;development=copy.deepcopy(self.development);stage=self.post_match_stage
+        slot=self._coach_slot();previous=getattr(self,slot);development=copy.deepcopy(self.development);stage=self.post_match_stage
         state=copy.deepcopy(self._current_coach_state())
         meeting=self.coach_conversation();meeting.update(focus=focus,options=list(options))
         state['meeting']=meeting;state['feedback_game']=state['games'];state['feedback_kind']=meeting['kind'] if meeting['kind']!='routine' else ''
         state['latest_decisive']=False;state['pending_key']=False
-        self.coach_state=state;self._ensure_development()['focus']=focus
+        setattr(self,slot,state);self._ensure_development()['focus']=focus
         if self.training_session_week!=self.week:self.development['session']=None
         if self.post_match_stage=='coach':self.post_match_stage=''
         if self.save() is False:
-            self.coach_state=previous;self.development=development;self.post_match_stage=stage
+            setattr(self,slot,previous);self.development=development;self.post_match_stage=stage
             self.message='Unable to save the meeting. Please try again.'
             return False
         self.message='Coach meeting complete. You can train now.'
@@ -226,7 +240,8 @@ class CoachCareer:
 
     def record_coach_performance(self,goals,misses,moments,not_lost,key_match=False):
         from match_moments import clean_moments
-        state=copy.deepcopy(self._current_coach_state())
+        uid=self.club.uid if self.club else ''
+        state=copy.deepcopy(self.coach_state if self.coach_state['club']==uid else fresh_state(uid))
         state['games']+=1
         state['drought']=state['drought']+1 if goals==0 else 0
         state['recent']=(state['recent']+[goals])[-8:]

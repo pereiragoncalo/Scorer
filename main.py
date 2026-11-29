@@ -797,6 +797,9 @@ class StrikerGame(Widget):
     def _match_outfield_kits(self):
         if self.shot_context == "training":
             from training_opportunities import BIB_KITS
+            from match_preparation import national_camp
+            if national_camp(self.career):
+                return self.career.preparation_kit(), BIB_KITS[1]
             return BIB_KITS
         # Training must not inherit the opponent/national team from the last match.
         training = self.shot_context == 'training'
@@ -3425,10 +3428,14 @@ class StrikerGame(Widget):
             from title_events import view as title_view
             if title_view(self.career):self.view=title_view(self.career);return
             if self.view=='newspaper' and self.career.post_match_stage=='newspaper':
+                if self.career.world_unlocked:
+                    self.career.next_match()
                 self.career.post_match_stage='coach' if self.career.coach_meeting_required else ''
                 if self.career.save() is False:
                     self.career.post_match_stage='newspaper';return
-            self.view='private_coach' if self.career.life['private_meeting'] else 'coach' if self.career.coach_meeting_required else 'hub'
+            from match_preparation import national_camp
+            self.view = ('private_coach' if self.career.life['private_meeting'] and not national_camp(self.career)
+                         else 'coach' if self.career.coach_meeting_required else 'hub')
         elif action == "play":
             self.start_career_match()
         elif action == 'newspaper':
@@ -3581,13 +3588,17 @@ class StrikerGame(Widget):
     @localized_call
     def draw(self) -> None:
         from contract_negotiation import expired
-        if self.view in ('hub','coach') and not expired(self.career) and self.career.club and not self.career.free_agent and not self.career.life['retired']:
+        from match_preparation import national_camp
+        schedule_view = self.view in ('hub', 'coach') or self.view == 'training' and self.career.world_unlocked
+        if schedule_view and not expired(self.career) and self.career.club and not self.career.free_agent and not self.career.life['retired']:
             self.career.next_match()
+        if self.view == 'training' and national_camp(self.career) and self.career.coach_meeting_required:
+            self.view = 'coach'
         if self.view=='hub':
             from title_events import view as title_view
             if title_view(self.career):self.view=title_view(self.career)
             elif self.career.post_match_stage:self.view=self.career.post_match_stage
-            elif self.career.life['private_meeting']:self.view='private_coach'
+            elif self.career.life['private_meeting'] and not national_camp(self.career):self.view='private_coach'
             elif self.career.coach_meeting_required:self.view='coach'
             else:
                 from career_life import retirement_due

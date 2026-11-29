@@ -50,7 +50,14 @@ class CompactHub(BoxLayout):
         from injuries import active,label
         injured=active(c)
         identity=BoxLayout(size_hint_y=None,height=dp(52),spacing=dp(6))
-        identity.add_widget(MenuLogo(size_hint_x=.45))
+        identity.add_widget(MenuLogo(size_hint_x=.28))
+        fixture = c.next_match()
+        if fixture:
+            from match_preparation import competition_name
+            loc = menu.game.i18n
+            identity.add_widget(BoundedLabel(
+                text=f"{loc.tr('NEXT MATCH')}\n{competition_name(c, fixture, loc)}",
+                localize=False, font_size=sp(12), bold=True, size_hint_x=.55, halign='center'))
         self.club_button=ClubButton(menu);self.club_button.size_hint_y=1;identity.add_widget(self.club_button);self.add_widget(identity)
         actions = GridLayout(cols=4, spacing=dp(4))
         entries = [('TRAINING', 'training'), ('PLAY', 'play'), ('STANDINGS', 'standings'),

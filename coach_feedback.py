@@ -18,7 +18,7 @@ STYLE=tuple(values[:3] for values in STYLE)
 INDIVIDUAL={key:values[:3] for key,values in INDIVIDUAL.items()}
 def feedback(c,team,outcome='new'):
  from coach import style_for
- state=c._current_coach_state();style=style_for(c.club.uid if c.club else '')
+ state=c._current_coach_state();style=style_for(c.preparation_coach_uid)
  n=c.week*7+state['games']*4+c.season
  if team:return TEAM[outcome][n%3]+'\n'+STYLE[style][(n//3)%3]
  if state['recent'] and state['recent'][-1]>=3:return HAT_TRICK[style]

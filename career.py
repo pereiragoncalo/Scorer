@@ -814,6 +814,8 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
         self.press_state = newspaper.fresh_state()
         self.coach_appearance = clean_appearance(None)
         self.coach_state = fresh_state()
+        self.national_coach_state = fresh_state()
+        self.preparation_token = ""
         self.development = fresh_development(self.season)
         self.last_training_week = -1
         self.training_session_week = -1
@@ -1160,9 +1162,10 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
                 if pending:
                     key,f,home,away,national=pending
                     from club_calendar import set_week
-                    set_week(self,max(self.week,f['week']))
+                    token = 'world|' + key + '|' + f['id']
+                    set_week(self, max(self.week, f['week']), token)
                     self.called_up=national
-                    return ('world|'+key+'|'+f['id'],self._competition_club(home,key),self._competition_club(away,key))
+                    return (token,self._competition_club(home,key),self._competition_club(away,key))
                 if ended:
                     self._finish_season()
                     if self.free_agent:self.save();return None
@@ -1171,7 +1174,10 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
                     if self.club_name in (home.name,away.name):
                         if day:
                             from club_calendar import set_week
-                            set_week(self,(day-date(self.season,7,12)).days//7)
+                            set_week(self,(day-date(self.season,7,12)).days//7,'league')
+                        else:
+                            self.preparation_token = 'league'
+                        self.called_up = False
                         return 'league',home,away
                 raise ValueError('No personal league fixture')
             raise ValueError('Competition calendar could not progress')
@@ -1190,8 +1196,11 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
 
 
     def _competition_club(self,team,competition=''):
-        current=next((c for l in self.leagues.values() for c in l.clubs if c.uid==team['uid']),None)
-        if current:return current
+        if not team['uid'].startswith('nation:'):
+            current = next((club for league in self.leagues.values() for club in league.clubs
+                            if club.uid == team['uid']), None)
+            if current:
+                return current
         from national_strength import euro_rating
         rating=euro_rating(competition,team)
         return CareerClub(team['name'],team['country'],'World competition',int(team.get('tier',1)),float(rating),uid=team['uid'])
@@ -1281,9 +1290,16 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
         f=self.world_competitions.record(key,fixture_id,score)
         score=tuple(f['score'])
         title='International friendly' if key=='friendly' else self.world_competitions.tournaments[key].title
+        self.preparation_token = ''
         if national:self.called_up=False
         if national and not absent:
-            self.international_caps+=1;self.international_goals+=player_goals;self.called_up=False
+            self.international_caps+=1;self.international_goals+=player_goals
+            state = self.national_coach_state
+            if state['club'] != actor:
+                state = self.national_coach_state = fresh_state(actor)
+            state['games'] += 1
+            state['drought'] = 0 if player_goals else state['drought'] + 1
+            state['recent'] = (state['recent'] + [player_goals])[-8:]
         elif not absent:
             self.matches+=1;self.goals+=player_goals;self.missed_chances+=player_misses
             self.form_goals=(self.form_goals+[player_goals])[-8:]
@@ -1505,6 +1521,19 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
             return club.name
         from world_clubs import display_name
         return self.display_aliases['clubs'].get(club.uid, display_name(club))
+
+    def preparation_team(self):
+        from match_preparation import national_camp
+        cup = national_camp(self)
+        if cup:
+            team = cup.teams.get('nation:' + self.nationality)
+            if team:
+                return self._competition_club(team, cup.key)
+        return self.club
+
+    def preparation_kit(self):
+        team = self.preparation_team()
+        return self.kit_for_club(team) if team else club_kit(self.club_name)
 
     def kit_for_club(self, club):
         if self.world_unlocked:
@@ -2462,6 +2491,7 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
             "press_state": self.press_state,
             "coach_appearance": self.coach_appearance,
             "coach_state": self.coach_state,
+            "national_coach_state": self.national_coach_state,
             "development": self._ensure_development(),
             "training_gate_version": 2,
             "last_training_week": self.last_training_week,
@@ -2701,6 +2731,8 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
             self.coach_appearance = clean_appearance(data.get('coach_appearance'))
             self._select_coach_appearance()
             self.coach_state = clean_state(data.get('coach_state'))
+            self.national_coach_state = clean_state(data.get('national_coach_state'))
+            self.preparation_token = ''
             if 'coach_state' not in data:
                 # Adopt only known recent club form. Keep partial training
                 # intact; require the meeting before it resumes.

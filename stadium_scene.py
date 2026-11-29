@@ -10,7 +10,7 @@ from retro_props import cache as scene_cache,uv
 
 def context(g):
     training=g.shot_context=='training'
-    home=g.career.club if training or g.match_home is None else g.match_home
+    home=g.career.preparation_team() if training else g.match_home or g.career.club
     away=None if training else g.match_away
     def kit(club):
         if club is None:return g.career.kit_for_club(g.career.club) if g.career.club else ((.2,.4,.7,1),)*4
