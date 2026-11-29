@@ -1,3 +1,12 @@
+## 2026-11-29 — Revised photo pixelization
+
+Regenerated the menu, training, coach, press and estate scenes from their
+original art in 043ba84. Native asset widths range from 336 to 640 pixels
+and preserve composition, with nearest-neighbour rendering. National camp
+and finals reuse the original locker room and briefing with distinct colour
+treatments. The individual Lifestyle catalogue sprites retain their own art.
+Reviewed Kivy captures and regenerated the 11-page approval gallery.
+
 ## 2026-11-29 — National camp and next-match competition
 
 The normal and compact career hubs show the next match's competition. An official
