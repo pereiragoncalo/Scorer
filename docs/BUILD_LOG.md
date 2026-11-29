@@ -1,3 +1,11 @@
+## 2026-11-29 — Training portrait space
+
+Training focus, shot totals and progress bar use the space above the locker
+room photograph when it is tall enough. On shorter screens they return to
+the controls column. Four Kivy tests passed, including resized localized
+layouts and national camp, and club and national training screenshots were
+captured at 960×540.
+
 ## 2026-11-29 — Revised photo pixelization
 
 Regenerated the menu, training, coach, press and estate scenes from their

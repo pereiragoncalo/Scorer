@@ -70,6 +70,8 @@ class TrainingScreen(BoxLayout):
   self.back=MenuTile('BACK',lambda:menu.action('hub'),size_hint=(None,None));self.back.width=dp(76);self.back.height=dp(48);self.header.add_widget(self.back)
   body=BoxLayout(spacing=dp(12));self.add_widget(body)
   left=BoxLayout(orientation='vertical',size_hint_x=.55,spacing=dp(4));body.add_widget(left)
+  self.photo_column = left
+  self.photo_details = BoxLayout(orientation='vertical', size_hint_y=None, height=dp(90))
   self.portrait=portrait=LockerPortrait(c.preparation_kit(), room='assets/training/national_camp.png' if camp else 'assets/training/locker_room.png');left.add_widget(portrait);self.room=portrait.room;self.player=portrait.player
   self.controls=BoxLayout(orientation='vertical',size_hint_x=.45,spacing=dp(8));body.add_widget(self.controls)
   self.focus=self.label(NAMES[c.training_focus],18,GREEN);self.controls.add_widget(self.focus)
@@ -87,10 +89,28 @@ class TrainingScreen(BoxLayout):
   self.start=MenuTile('TRAINING COMPLETE' if used else 'RESUME TRAINING' if resumable else 'START TRAINING',lambda:menu.action('training_start'),accent=True);self.start.height=dp(48)
   self.start.disabled=used or c.coach_meeting_required;self.controls.add_widget(self.start)
   with self.canvas.before:Color(.025,.075,.085,.98);self.panel=RoundedRectangle(pos=self.pos,size=self.size,radius=[dp(12)])
-  self.bind(pos=self.fit,size=self.fit);self.controls.bind(height=self.fit);self.fit()
+  self.bind(pos=self.fit,size=self.fit)
+  self.controls.bind(height=self.fit)
+  left.bind(size=self.fit)
+  self.fit()
  def label(self,text,size,colour,localize=True):
   return BoundedLabel(text=text,localize=localize,font_size=sp(size),color=colour,halign='left',size_hint_y=None,height=dp(40))
  def fit(self,*_):
   self.panel.pos=self.pos;self.panel.size=self.size
-  remaining=max(1,self.controls.height-dp(48)-self.controls.spacing*(len(self.controls.children)-1)-dp(10)-(self.error_label.height if self.error_label else 0));factor=min(1,remaining/dp(156))
-  for w,h in ((self.focus,40),(self.progress,40),(self.skill,32),(self.energy,44)):w.height=dp(h)*factor
+  texture = self.room.texture
+  natural_height = self.photo_column.width * texture.height / texture.width
+  above_photo = self.photo_column.height - natural_height >= self.photo_details.height + self.photo_column.spacing
+  details = (self.focus, self.progress, self.shots_bar)
+  if above_photo and self.photo_details.parent is None:
+   self.photo_column.add_widget(self.photo_details, index=1)
+   for detail in details:
+    self.controls.remove_widget(detail)
+    self.photo_details.add_widget(detail)
+  elif not above_photo and self.photo_details.parent is not None:
+   self.photo_column.remove_widget(self.photo_details)
+   for detail in reversed(details):
+    self.photo_details.remove_widget(detail)
+    self.controls.add_widget(detail, index=len(self.controls.children))
+  remaining=max(1,self.controls.height-dp(48)-self.controls.spacing*(len(self.controls.children)-1)-(0 if above_photo else dp(10))-(self.error_label.height if self.error_label else 0));factor=min(1,remaining/dp(76 if above_photo else 156))
+  for w,h in ((self.focus,40),(self.progress,40),(self.skill,32),(self.energy,44)):
+   w.height=dp(h) * (1 if above_photo and w in details else factor)
