@@ -48,7 +48,6 @@ class CatalogueScreen(BoxLayout):
    key,_,name,price=rows[index]
    frame=EdgePanel(padding=dp(5),background_alpha=1)
    image=Image(source=f'assets/lifestyle/{key}.png',fit_mode='contain')
-   image.texture.mag_filter=image.texture.min_filter='nearest'
    frame.add_widget(image);panel.add_widget(frame)
    info=BoxLayout(orientation='vertical');panel.add_widget(info)
    info.add_widget(BoundedLabel(text=name,display=True,font_size=sp(21),halign='center'))

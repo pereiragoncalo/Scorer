@@ -1,3 +1,10 @@
+## Realistic Lifestyle catalogue
+
+Replaced all 24 catalogue images with individually generated realistic art.
+The shop and collection use the existing inventory keys, prices and purchase
+flow. Houses and cars also feed the estate composition. Validated unique art
+for every item, transparent PNGs, and five focused Lifestyle UI tests.
+
 ## 2026-11-29 — Larger training photograph
 
 Club and national training put the statistics above a full-width photo area
