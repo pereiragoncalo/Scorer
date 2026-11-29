@@ -41,7 +41,9 @@ class CoachScreen(FloatLayout):
         self.recent=self.label(event['title'] if self.is_title else self.loc.tr('{goals} goals / {games} games · Trust {trust}/100 · {role}',goals=sum(recent),games=len(recent),trust=c.coach_trust,role=self.loc.tr(c.team_role)),MUTED)
         self.feedback=self.label('',INK)
         self.closing=self.label('',INK);self.closing.halign='justify'
-        self.portrait=Image(source='assets/coaches/team_talk.png',fit_mode='contain',size_hint=(None,None));self.add_widget(self.portrait)
+        self.portrait=Image(source='assets/coaches/team_talk.png',fit_mode='contain',size_hint=(None,None))
+        self.portrait.texture.mag_filter = self.portrait.texture.min_filter = 'nearest'
+        self.add_widget(self.portrait)
         from kivy.uix.widget import Widget
         self.avatar=Widget(size_hint=(None,None),opacity=0)
         self.error=self.label(c.message if c.message=='Unable to save the meeting. Please try again.' else '',(1,.65,.45,1))

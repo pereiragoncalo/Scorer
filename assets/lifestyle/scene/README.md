@@ -9,8 +9,9 @@ Source originals remain at:
 /workspace/generated_images/exec-f67a9006-c454-4c5c-915a-a6930a98e1a4.png
 /workspace/generated_images/exec-8bfe74e3-dfe3-42c2-91ea-b2f29a02f6d8.png
 
-The PNGs are retained unchanged. Runtime nearest-neighbour texture regions and
-layers compose the portrait using the existing owned house/car PNGs; no network
+Runtime PNGs use a reduced pixel grid. Streetwear and linen have separate
+full-body sprites. Nearest-neighbour regions and layers compose the portrait
+with the owned house/car PNGs; no network
 image fetching or user photograph is used. CoreImage references remain cached
 for context restoration. The default scene depicts supplied accommodation/clothes
 without adding them to the owned inventory; no unowned car is rendered.

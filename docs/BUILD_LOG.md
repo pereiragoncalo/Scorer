@@ -1,3 +1,25 @@
+## 2026-11-29 — Retro career menu and fixture navigation
+
+The World standings action opens the current-season competition picker. Selected
+competitions show paged standings or knockout fixtures, with group toggles, larger
+club names, visible qualification rules and a marker for the player's club.
+Fixtures opens on the next playable row and highlights it. Tests cover pending
+draws, national selection, pagination and manual navigation. The highlighted row
+matched the career engine for 48 fixtures across Portugal, England and Brazil.
+
+The 24 Lifestyle items each have separate pixel artwork, with new estate sprites
+for linen and streetwear. Menu backgrounds, training-room art, press photos and
+coach portraits use lower-resolution palettes with nearest-neighbour scaling.
+Shared buttons use square bevels and pressed states, with pixel display type for
+selected headings. The changed and added runtime PNGs occupy 631,504 bytes,
+down from 44,639,094 bytes for the replaced PNGs.
+
+Python compilation and git diff checks passed. The native menu acceptance suite
+passed 41 tests and the focused calendar, localization and training suite passed
+36 tests. The full core suite finished with 626 passed, 7 skipped and 13 failures.
+All 13 reproduced against the 1030043 source. Rendered Kivy captures were
+checked at 720×405. No Android build or physical device check for this revision.
+
 ## 2026-11-25 — stronger World form penalties
 
 World scoreless appearances now reduce morale and stamina more sharply. Training with either zero or one goal lowers both attributes; two or three restore them. Morale and stamina still increase opportunity counts with diminishing returns in high form, and completed training guarantees an opportunity when healthy. Training result text shows the signed energy change. No scoring quota or shot changes.

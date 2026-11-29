@@ -1382,7 +1382,15 @@ class CareerMode(DevelopmentCareer, CoachCareer, TwoDivisionCareer):
                 actor='nation:'+self.nationality if cup.national else self.club.uid
                 for f in cup.fixtures:
                     if f['score'] is not None or actor not in (f['home'],f['away']):continue
-                    entries.append({'date':match_date(self.season,cup,f).isoformat(),'competition':cup.title,'country':self.current_league.country,'home':cup.teams[f['home']]['name'],'away':cup.teams[f['away']]['name'],'home_uid':f['home'],'away_uid':f['away'],'status':f['stage']+' · '+selection_label(self.world_competitions,self.nationality,match_date(self.season,cup,f)) if cup.national else f['stage'],'played':False})
+                    day = match_date(self.season, cup, f)
+                    selection = selection_label(self.world_competitions, self.nationality, day) if cup.national else None
+                    entries.append({
+                        'date': day.isoformat(), 'competition': cup.title, 'competition_key': cup.key,
+                        'country': self.current_league.country, 'national': cup.national, 'selection': selection,
+                        'home': cup.teams[f['home']]['name'], 'away': cup.teams[f['away']]['name'],
+                        'home_uid': f['home'], 'away_uid': f['away'],
+                        'status': f['stage'] + ' · ' + selection if selection else f['stage'], 'played': False,
+                    })
         return sorted(entries, key=lambda entry: str(entry.get('date', '')))
 
 

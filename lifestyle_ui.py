@@ -4,14 +4,14 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.image import Image
 from kivy.uix.textinput import TextInput
 from kivy.metrics import dp,sp
-from menu_ui import MenuTile,BoundedLabel,DashboardField,LocalizedPopup,GREEN
-from career_life import ITEMS,age,item_visual,purchase,retirement
+from menu_ui import MenuTile,BoundedLabel,DashboardField,EdgePanel,LocalizedPopup,GREEN
+from career_life import ITEMS,age,purchase,retirement
 class LifestyleScreen(BoxLayout):
  def __init__(self,menu):
   super().__init__(orientation='vertical',spacing=dp(10));self.menu=menu
   c=menu.game.career;tr=menu.game.i18n.tr
   header=BoxLayout(size_hint_y=None,height=dp(52),spacing=dp(6));self.add_widget(header)
-  header.add_widget(BoundedLabel(text='LIFESTYLE',halign='center',font_size=sp(20),color=GREEN))
+  header.add_widget(BoundedLabel(text='LIFESTYLE',display=True,halign='center',font_size=sp(20),color=GREEN))
   help=MenuTile('HELP',lambda:menu.action('help'));help.size_hint_x=None;help.width=dp(80);header.add_widget(help)
   text=tr('Age {age} · Salary €{salary}/month',age=age(c),salary=f"{c.life['salary']:,}".replace(',',' '))+'\n'+tr('Balance €{balance}',balance=f"{c.life['balance']:,}".replace(',',' '))
   summary=DashboardField(compact_text=text.replace('\n',' · '),text=text,localize=False,halign='center',font_size=sp(16));self.add_widget(summary)
@@ -46,11 +46,12 @@ class CatalogueScreen(BoxLayout):
   panel=BoxLayout(spacing=dp(10));self.add_widget(panel)
   if rows:
    key,_,name,price=rows[index]
-   artwork,tint=item_visual(key)
-   image=Image(source='assets/lifestyle/'+artwork+'.png',fit_mode='contain',color=tint)
-   image.texture.mag_filter=image.texture.min_filter='nearest';panel.add_widget(image)
+   frame=EdgePanel(padding=dp(5),background_alpha=1)
+   image=Image(source=f'assets/lifestyle/{key}.png',fit_mode='contain')
+   image.texture.mag_filter=image.texture.min_filter='nearest'
+   frame.add_widget(image);panel.add_widget(frame)
    info=BoxLayout(orientation='vertical');panel.add_widget(info)
-   info.add_widget(BoundedLabel(text=name,font_size=sp(21),halign='center'))
+   info.add_widget(BoundedLabel(text=name,display=True,font_size=sp(21),halign='center'))
    info.add_widget(BoundedLabel(text='€ '+f'{price:,}'.replace(',',' '),localize=False,font_size=sp(22),halign='center',color=GREEN))
    count=d['owned'].get(key,0)
    info.add_widget(BoundedLabel(text=tr('Owned: {count}',count=count) if count else '',localize=False,halign='center'))

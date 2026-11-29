@@ -81,7 +81,9 @@ class NewspaperScreen(FloatLayout):
             self.story_text='\n\n'.join(pieces)
             self.compact_story_text='\n\n'.join(pieces[1:])
             self.full_headline=self.article['headline'];self.date_text=r['date']+'  /  '+str(competition);self.score_text=self.loc.tr(r['status'])
-            self.photo=Image(source=self.article['photo'],size_hint=(None,None),fit_mode='contain');self.add_widget(self.photo)
+            self.photo=Image(source=self.article['photo'],size_hint=(None,None),fit_mode='contain')
+            self.photo.texture.mag_filter = self.photo.texture.min_filter = 'nearest'
+            self.add_widget(self.photo)
         self.short_story_text=single_page_story(self.report,self.loc.tr,c.player_name) if self.report else self.story_text
         self.full_story_text=self.story_text
         self._layout_trigger=Clock.create_trigger(self._layout,0)

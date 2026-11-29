@@ -18,9 +18,10 @@ class LocalizedText:
         self._i18n=kwargs.pop('localizer',None) or current()
         self._translate=kwargs.pop('localize',True)
         self._explicit_font=kwargs.get('font_name')
+        self._display_font=kwargs.pop('display',False)
         raw=kwargs.get('text','')
         kwargs['text']=self._i18n.tr(raw) if self._translate else raw
-        kwargs['font_name']=self._i18n.font(kwargs['text'],self._explicit_font)
+        kwargs['font_name']=self._i18n.font(kwargs['text'],self._explicit_font,self._display_font)
         super().__init__(**kwargs)
         self._rendered_text=self.text;self._translating=False
         self.bind(text=self._localized_text)
@@ -30,7 +31,7 @@ class LocalizedText:
         self._translating=True
         try:
             if self._translate:self.text=self._i18n.tr(self.text)
-            self.font_name=self._i18n.font(self.text,self._explicit_font)
+            self.font_name=self._i18n.font(self.text,self._explicit_font,self._display_font)
             self._rendered_text=self.text
         finally:self._translating=False
 

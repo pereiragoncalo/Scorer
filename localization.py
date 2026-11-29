@@ -147,8 +147,10 @@ class Localizer:
             return self.tr('{country} National Cup',country=self.country(title[:-len(suffix)]))
         return Rendered(career.display_text(title,country))
 
-    def font(self,text='',explicit=None):
+    def font(self,text='',explicit=None,display=False):
         if explicit:return explicit
+        if display and re.fullmatch(r'[A-Za-zÀ-ÖØ-öø-ÿ0-9 .·/():-]+', str(text)):
+            return str(ROOT/'assets/fonts/ScorerPressDisplay.ttf')
         if retro_supported(str(text)):
             return str(ROOT/'assets/fonts/ScorerRetro.ttf')
         return self.legacy_font(text)

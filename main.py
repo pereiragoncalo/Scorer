@@ -3255,7 +3255,13 @@ class StrikerGame(Widget):
             if finish(self.career,focus):self.view=title_view(self.career) or ('newspaper' if self.career.post_match_stage=='newspaper' else 'hub')
             self.draw();return
         if action=='standings' and self.career.world_unlocked and self.career.club:
-            self.career._ensure_competitions();self.view='standings';self.draw();return
+            self.career._ensure_competitions()
+            self.view = 'standings'
+            self.draw()
+            picker = getattr(getattr(self._menu, 'body', None), 'choose', None)
+            if picker is not None:
+                picker()
+            return
         if action=='help':
             if self._context_help is None:
                 from contextual_help import ContextHelp

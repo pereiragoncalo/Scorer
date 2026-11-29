@@ -12,7 +12,9 @@ class SeasonReviewScreen(FloatLayout):
     def __init__(self,menu):
         super().__init__();self.menu=menu;self.loc=menu.game.i18n;self.report=menu.game.career.season_review
         self.items=[]
-        self.photo=Image(source=PORTRAITS[self.report['portrait']],fit_mode='contain',size_hint=(None,None));self.add_widget(self.photo)
+        self.photo=Image(source=PORTRAITS[self.report['portrait']],fit_mode='contain',size_hint=(None,None))
+        self.photo.texture.mag_filter = self.photo.texture.min_filter = 'nearest'
+        self.add_widget(self.photo)
         self.can_share=bool(self.report.get('public_records'))
         self.continue_button=MenuTile('DO NOT PUBLISH' if self.can_share else 'CONTINUE',lambda:menu.action('season_decline' if self.can_share else 'season_review_done'),accent=not self.can_share);self.continue_button.size_hint=(None,None);self.add_widget(self.continue_button)
         self.publish_button=None

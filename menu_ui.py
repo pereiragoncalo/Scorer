@@ -68,14 +68,12 @@ class TouchButton(LocalizedText, Button):
                          background_color=(0, 0, 0, 0),
                          halign='center', valign='middle', **kwargs)
         with self.canvas.before:
-            self._base_color = Color(0.02, 0.07, 0.09, 1)
-            self._base = RoundedRectangle(radius=[dp(9)])
+            Color(0.02, 0.04, 0.09, 1)
+            self._base = Rectangle()
+            self._light_color = Color(0.4, 0.62, 0.65, 1)
+            self._bevel = Rectangle()
             self._face_color = Color(0.10, 0.25, 0.29, 1)
-            self._face = RoundedRectangle(radius=[dp(9)])
-            self._gloss_color = Color(0.65, 0.85, 0.85, 0.12)
-            self._gloss = RoundedRectangle(radius=[dp(8)])
-            self._light_color = Color(0.4, 0.62, 0.65, 0.7)
-            self._rim = Line(rounded_rectangle=(0, 0, 1, 1, dp(9)), width=1)
+            self._face = Rectangle()
         self.bind(width=self._fit, texture_size=self._fit)
         self.bind(pos=self._relief, size=self._relief, state=self._relief, disabled=self._relief)
         self.bind(on_release=lambda *_: callback())
@@ -84,21 +82,23 @@ class TouchButton(LocalizedText, Button):
 
     def _relief(self, *_):
         pressed = self.state == 'down'
-        inset = dp(1 if pressed else 4)
+        edge = dp(2)
+        bottom = dp(2 if pressed else 5)
+        face_height = max(1, self.height - dp(10))
         self._base.pos, self._base.size = self.pos, self.size
-        self._face.pos = (self.x, self.y + inset / 2)
-        self._face.size = (self.width, max(1, self.height - inset))
-        self._gloss.pos = (self.x + dp(2), self._face.pos[1] + self._face.size[1] * 0.56)
-        self._gloss.size = (max(1, self.width - dp(4)), self._face.size[1] * 0.40)
-        self._gloss_color.a = 0.025 if pressed or self.disabled else 0.12
-        self._rim.rounded_rectangle = (self.x + dp(1), self._face.pos[1] + dp(1),
-                                      max(1, self.width - dp(2)), max(1, self.height - inset - dp(2)), dp(9))
-        face = (0.10, 0.48, 0.34, 1) if self._accent else (0.10, 0.24, 0.29, 1)
+        self._bevel.pos = (self.x + edge, self.y + bottom)
+        self._bevel.size = (max(1, self.width - 2 * edge), face_height + edge)
+        self._face.pos = (self.x + 2 * edge, self.y + bottom)
+        self._face.size = (max(1, self.width - 4 * edge), face_height)
         if self.disabled:
-            face = (0.22, 0.24, 0.25, 1)
-        factor = 1 if self.disabled else 0.82 if pressed else 1
-        self._face_color.rgba = tuple(v * factor for v in face[:3]) + (1,)
-        self._light_color.a = 0.25 if pressed or self.disabled else 0.7
+            self._light_color.rgba = (.32, .35, .43, 1)
+            self._face_color.rgba = (.22, .24, .30, 1)
+        elif self._accent:
+            self._light_color.rgba = (.40, .83, .62, 1)
+            self._face_color.rgba = (.12, .36 if pressed else .47, .31, 1)
+        else:
+            self._light_color.rgba = (.41, .53, .77, 1)
+            self._face_color.rgba = (.12, .19 if pressed else .25, .40, 1)
 
     def _fit(self, *_):
         self.text_size = (max(dp(1), self.width - dp(24)), None)
@@ -134,6 +134,7 @@ class CareerMenu(BoxLayout):
             Color(1, 1, 1, 1)
             self._stadium = Rectangle(texture=CoreImage('assets/menu_stadium.png').texture,
                                       pos=self.pos, size=self.size)
+            self._stadium.texture.mag_filter = self._stadium.texture.min_filter = 'nearest'
             self._shade = Color(0.012, 0.035, 0.05, 0.62)
             self._background = RoundedRectangle(pos=self.pos, size=self.size, radius=[0])
         self.bind(pos=self._rect, size=self._rect)
@@ -245,18 +246,15 @@ class CareerMenu(BoxLayout):
         elif paged:
             header.height = dp(52)
             titles = {'standings': 'STANDINGS', 'scorers': 'TOP SCORERS', 'calendar': 'FIXTURES', 'world_league': 'WORLD LEAGUE'}
-            brand.add_widget(BoundedLabel(text=titles[self.game.view], font_size=sp(20), bold=True))
+            brand.add_widget(BoundedLabel(text=titles[self.game.view], display=True, font_size=sp(20), bold=True))
             brand.add_widget(BoundedLabel(localize=False,text=self.game.i18n.league(c,c.leagues[self.game.world_league_key] if self.game.view == 'world_league' else c.current_league), font_size=sp(11), color=MUTED))
         else:
             header.height = dp(52)
             brand.add_widget(BrandMark())
         if self.game.view=='standings' and c.world_unlocked:
-            from competition_views import involved_competitions
-            entries=involved_competitions(c);key=getattr(self.game,'standings_key','')
-            if key not in dict(entries):key=entries[0][0];self.game.standings_key=key
-            cup=dict(entries).get(key,c.current_league)
-            title=self.game.i18n.league(c,cup) if key.startswith('league:') or not key else self.game.i18n.tr(cup.title)
-            brand=MenuTile(self.game.i18n.tr('STANDINGS')+' · '+title,lambda:self.body.choose(),localize=False)
+            brand.clear_widgets()
+            brand.add_widget(MenuTile('COMPETITIONS', lambda: self.body.choose()))
+            header.height = dp(52)
         header.add_widget(brand)
         self.hub_header_actions = None
         if self.game.view not in ('hub','help'):
@@ -367,6 +365,7 @@ class CareerMenu(BoxLayout):
                        goals=sum(recent), games=len(recent)), muted=True)
         row=BoxLayout(spacing=dp(12),size_hint_y=None)
         portrait=Image(source=c.coach_portrait,fit_mode='contain',size_hint=(None,None))
+        portrait.texture.mag_filter = portrait.texture.min_filter = 'nearest'
         feedback=FlowLabel(text=conversation_text(meeting),font_size=sp(15))
         row.add_widget(portrait);row.add_widget(feedback);card.add_widget(row)
         def fit(*_):
@@ -441,10 +440,13 @@ class CareerMenu(BoxLayout):
                 text += " · " + self.game.i18n.tr(MOMENT_TEXT[event['kind']][0])
                 text += " · " + str(event['minute']) + "' " + self.game.i18n.tr('GOAL!' if event['outcome']=='goal' else 'Chance missed')
             return text
+        entries = c.calendar_entries()
+        from calendar_navigation import upcoming_row
+        upcoming = upcoming_row(entries, c.current_date.isoformat(), c.national_team_eligible)
         rows = [(str(e.get('date', ''))[8:10] + '/' + str(e.get('date', ''))[5:7], team(e,'home')+' vs '+team(e,'away'),
-                 self.game.i18n.competition(c,e.get('competition', ''),e.get('country')), status(e)) for e in c.calendar_entries()]
+                 self.game.i18n.competition(c,e.get('competition', ''),e.get('country')), status(e)) for e in entries]
         return CompactTable(f'FIXTURES · {c.season}/{str(c.season + 1)[-2:]}', ('DATE', 'MATCH', 'COMPETITION', 'STATUS'), rows,
-                            summary=(0, 1, 2, 3))
+                            summary=(0, 1, 2, 3), opening_row=upcoming)
 
     def _draft_field(self,card,key,hint,password=False):
         from ui_localization import LocalizedInput
@@ -891,7 +893,6 @@ class CareerStartDialog(ModalView):
                          background_color=(0,0,0,0),overlay_color=(0,0,0,.68))
         self.game=game
         self.panel=EdgePanel(orientation='vertical',padding=dp(16),spacing=dp(10),background_alpha=1)
-        self.panel.background.radius=[dp(12)]
         self.heading=FlowLabel(text='Start a new career?',font_size=sp(18),bold=True,color=GREEN)
         self.panel.add_widget(self.heading)
         self.message=FlowLabel(text='You already have a career. Start again? Your previous career will be backed up locally before it is replaced.',font_size=sp(14))
@@ -921,7 +922,7 @@ class EdgePanel(BoxLayout):
         super().__init__(**kwargs)
         with self.canvas.before:
             Color(0.02, 0.06, 0.09, background_alpha)
-            self.background = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(6)])
+            self.background = Rectangle(pos=self.pos, size=self.size)
             Color(*GREEN)
             self.edge = Line(points=[self.x, self.top, self.right, self.top], width=1)
         self.bind(pos=self._rect, size=self._rect)
@@ -1170,7 +1171,6 @@ class PlayerScreen(FloatLayout):
         self.game = menu.game
         self.panel = EdgePanel(orientation='vertical', size_hint=(None, None), padding=dp(14), spacing=dp(8))
         self.panel.canvas.before.remove(self.panel.edge)
-        self.panel.background.radius = [dp(12)]
         self.title_label=BoundedLabel(text='YOUR PLAYER', bold=True, font_size=sp(18),size_hint_y=None,height=dp(28))
         self.panel.add_widget(self.title_label)
         existing = menu.game._profile_return == 'hub'
@@ -1377,25 +1377,39 @@ class StandingsRulesDialog(ModalView):
 
 class CompactTable(EdgePanel):
     """All rows remain accessible through pages; no horizontal or vertical scroll."""
-    def __init__(self, title, headings, rows, focus=None, summary=None, detail=None, title_localize=True, zones=None):
+    def __init__(self, title, headings, rows, focus=None, summary=None, detail=None, title_localize=True, zones=None, standings=False, opening_row=None, caption_actions=()):
         self._localizer=current()
         super().__init__(orientation='vertical', padding=dp(6), spacing=dp(3))
         self.headings, self.rows, self.focus = tuple(headings), list(rows), focus
         self.summary, self.detail = summary, detail
+        self.standings = standings
+        self.opening_row = opening_row
+        self.page_anchor = opening_row
         self.zones=zones;self.rules_popup=None
         self.show_detail = False
         self.page = 0
         self.page_size = 1
-        self.title = BoundedLabel(text=title, localize=title_localize, bold=True, color=GREEN, font_size=sp(12),
-                                  size_hint_y=None, height=dp(20))
-        if zones is None:self.add_widget(self.title)
+        self.title = BoundedLabel(text=title, localize=title_localize, display=standings, bold=True, color=GREEN, font_size=sp(14 if standings else 12),
+                                  size_hint_y=None, height=dp(24 if standings else 20))
+        self.caption = self.title
         if zones is not None:
             marker=lambda places:f'{places[0]}-{places[-1]}' if places else '-'
-            summary=self._localizer.tr('Rules: P {up} / PO {playoff} / R {down}',
+            legend=self._localizer.tr('Rules: P {up} / PO {playoff} / R {down}',
                        up=marker(zones.promotion),playoff=marker(zones.playoff),down=marker(zones.relegation))
-            self.zone_legend=MenuTile(summary,self.show_rules)
+            self.zone_legend=MenuTile(legend,self.show_rules)
             self.zone_legend.font_size=sp(12);self.zone_legend.height=dp(48);self.zone_legend.shorten=False
-            self.add_widget(self.zone_legend)
+            self.caption = self.zone_legend
+            if standings:
+                self.zone_legend.size_hint_x = 1.25
+                caption_actions = (self.zone_legend,)
+        if caption_actions:
+            self.caption = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(5))
+            self.title.size_hint_y = 1
+            self.caption.add_widget(self.title)
+            for button in caption_actions:
+                button.size_hint_y = 1
+                self.caption.add_widget(button)
+        self.add_widget(self.caption)
         self.head = BoxLayout(size_hint_y=None, height=dp(22), spacing=dp(3))
         self.add_widget(self.head)
         self.lines = BoxLayout(orientation='vertical')
@@ -1425,6 +1439,7 @@ class CompactTable(EdgePanel):
 
     def move(self, amount):
         self.page = max(0, min(self.pages - 1, self.page + amount))
+        self.page_anchor = self.page * self.page_size
         self._render()
 
     @property
@@ -1433,6 +1448,7 @@ class CompactTable(EdgePanel):
 
     def jump_to_focus(self):
         index = next((i for i, row in enumerate(self.rows) if str(row[1]) == self.focus), 0)
+        self.page_anchor = index
         self.page = index // self.page_size
         self._render()
 
@@ -1446,26 +1462,28 @@ class CompactTable(EdgePanel):
         count = len(indices)
         for index in indices:
             weight = 0.48 if index == 1 else 0.52 / max(1, count - 1)
-            label = BoundedLabel(text=str(values[index]), localize=heading, font_size=sp(12),
-                                  bold=heading or highlighted, max_lines=1,
+            larger = self.standings and (index == 1 or index == len(self.headings) - 1)
+            wrap = larger and index == 1 and not heading and row.height >= dp(30)
+            label = BoundedLabel(text=str(values[index]), localize=heading, display=heading and self.standings,
+                                  font_size=sp(14 if larger else 12),
+                                  bold=heading or highlighted or larger, max_lines=2 if wrap else 1,
                                   color=ZONE_COLOURS[zone] if zone and index==0 else GREEN if heading or (highlighted and self.zones is None) else INK,
                                   size_hint_x=weight,
                                   halign='left' if index == 1 else 'center')
+            if wrap:
+                label.shorten = False
             row.add_widget(label)
 
     @localized_call
     def _render(self, *_):
         if not hasattr(self, 'controls'):
             return
-        line_height = max(dp(24), sp(12) * 1.35)
-        overhead=sum(self.padding[1::2])+self.spacing*max(0,len(self.children)-1)+self.title.height+self.head.height+self.controls.height
-        available = max(line_height, self.height-overhead)
+        line_height = max(dp(36), sp(14) * 2.2) if self.standings else max(dp(24), sp(12) * 1.35)
         if self.zones is not None:
             self.zone_legend.font_size=sp(10.5 if self.width<dp(280) else 12)
             short=self.height<dp(220)
             narrow=self.width<dp(280) and len(self.controls.children)>3
             self.padding=dp(4 if short else 6);self.spacing=dp(2 if short else 3)
-            self.title.height=0;self.title.opacity=0
             self.head.height=dp(18 if short else 22)
             self.controls.cols=3 if narrow else len(self.controls.children)
             self.controls.cols_minimum={i:dp(48) for i in range(self.controls.cols)}
@@ -1474,11 +1492,16 @@ class CompactTable(EdgePanel):
                 if isinstance(control,MenuTile):
                     control.height=dp(52 if narrow or not short else 48)
                     control.font_size=sp(11 if narrow else 13);control.shorten=not narrow
-            line_height=max(dp(20 if short else 24),sp(12)*1.35)
-            overhead=sum(self.padding[1::2])+self.spacing*(len(self.children)-1)+self.title.height+self.head.height+self.controls.height+self.zone_legend.height
-            available=max(line_height,self.height-overhead)
-        else:self.controls.cols=len(self.controls.children)
+            if short or not self.standings:
+                line_height=max(dp(22 if short else 24),sp(12)*1.35)
+        else:
+            self.controls.cols = len(self.controls.children)
+        overhead = (sum(self.padding[1::2]) + self.spacing * (len(self.children) - 1)
+                    + self.caption.height + self.head.height + self.controls.height)
+        available = max(line_height, self.height - overhead)
         self.page_size = max(1, int(available // line_height))
+        if self.page_anchor is not None:
+            self.page = self.page_anchor // self.page_size
         self.page = max(0, min(self.page, self.pages - 1))
         indices = (self.detail if self.show_detail else self.summary) if self.summary else tuple(range(len(self.headings)))
         if self.summary and self.width >= dp(720) and not self.show_detail:
@@ -1490,7 +1513,8 @@ class CompactTable(EdgePanel):
         self.visible_rows = self.rows[start:start + self.page_size]
         for offset, values in enumerate(self.visible_rows):
             row = BoxLayout(size_hint_y=None, height=line_height, spacing=dp(3))
-            highlighted = self.focus is not None and str(values[1]) == self.focus
+            highlighted = (start + offset == self.opening_row
+                           or self.focus is not None and str(values[1]) == self.focus)
             zone=self.zones.at(start+offset+1) if self.zones else ''
             row.standing_zone=zone
             with row.canvas.before:
@@ -1501,6 +1525,11 @@ class CompactTable(EdgePanel):
                 background = Rectangle(pos=row.pos, size=row.size)
             row.bind(pos=lambda w, v, bg=background: setattr(bg, 'pos', v),
                      size=lambda w, v, bg=background: setattr(bg, 'size', v))
+            if self.standings and highlighted and self.zones is not None:
+                with row.canvas.before:
+                    Color(*GREEN)
+                    stripe = Rectangle(pos=row.pos, size=(dp(2), row.height))
+                row.bind(pos=lambda _, pos, stripe=stripe: setattr(stripe, 'pos', pos))
             self._cells(row, values, indices, highlighted=highlighted,zone=zone)
             self.lines.add_widget(row)
         self.counter.text = f'{self.page + 1}/{self.pages}'

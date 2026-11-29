@@ -44,7 +44,9 @@ from kivy.uix.widget import Widget
 class LockerPortrait(FloatLayout):
  def __init__(self,kit,**kwargs):
   super().__init__(**kwargs)
-  self.room=Image(source='assets/training/locker_room.png',fit_mode='contain',size_hint=(None,None));self.add_widget(self.room)
+  self.room=Image(source='assets/training/locker_room.png',fit_mode='contain',size_hint=(None,None))
+  self.room.texture.mag_filter = self.room.texture.min_filter = 'nearest'
+  self.add_widget(self.room)
   self.player=ClubTrainingPlayer(kit,size_hint=(None,None));self.add_widget(self.player)
   self.bind(pos=self.fit,size=self.fit);self.room.bind(norm_image_size=self.fit);self.fit()
  def fit(self,*_):
