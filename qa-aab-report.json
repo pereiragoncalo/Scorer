@@ -1,0 +1,16 @@
+{
+  "purpose": "unsigned production AAB for owner-side signing",
+  "package": "com.clemir.scorerworld",
+  "version_name": "1.0",
+  "version_code": 1030044,
+  "compiled_source_verified": true,
+  "source_sha": "ec9fa73c523571efa817f5fbaa76f68b30637ca6",
+  "sha256": "c7922ea4198640b212c380100916303159f4f0e60ea542907be16831a02f290e",
+  "size_bytes": 83290710,
+  "bundletool_validated": true,
+  "alignment": "PAGE_ALIGNMENT_16K",
+  "native_elf_alignment": "see elf-audit.txt",
+  "production_signed": false,
+  "tested_on_real_device": false,
+  "google_play_uploaded": false
+}
