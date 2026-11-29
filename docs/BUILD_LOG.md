@@ -1,3 +1,10 @@
+## Lifestyle catalogue in the 1030039 style
+
+Restored 12 original non-car images from the verified 1030039 AAB. Generated
+six additional items in the same style and six new fictional cars. Verified
+all 24 purchase textures and visually inspected the car designs. Five
+focused Kivy tests passed. The updated four-page review gallery was exported.
+
 ## Realistic Lifestyle catalogue
 
 Replaced all 24 catalogue images with individually generated realistic art.
