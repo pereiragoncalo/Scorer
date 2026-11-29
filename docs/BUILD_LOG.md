@@ -1,3 +1,10 @@
+## 2026-11-29 — Larger training photograph
+
+Club and national training put the statistics above a full-width photo area
+and the training action below it. The original image keeps its aspect ratio.
+Four Kivy tests passed, covering localized layouts, the training controls
+and the national camp. Reviewed 960×540 screenshots.
+
 ## 2026-11-29 — Training portrait space
 
 Training focus, shot totals and progress bar use the space above the locker
