@@ -1,0 +1,321 @@
+diff --git a/backend/main.py b/backend/main.py
+index f1d7ce3..fc28a11 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -301,6 +301,33 @@ def categories(db:DB,user:Viewer):
+     return [{"slug":c.slug,"title":c.title,"group":c.group,"private":c.private} for c in db.scalars(query)]
+ 
+ 
++@api.get("/forum/index")
++def forum_index(db: DB):
++    boards = {
++        c.slug: {"slug": c.slug, "title": c.title, "group": c.group,
++                 "topics": 0, "posts": 0, "latest": None}
++        for c in db.scalars(select(Category).where(Category.private.is_(False))
++                            .order_by(Category.group, Category.title))
++    }
++    counts = (select(Topic.category, func.count(func.distinct(Topic.id)), func.count(Post.id))
++              .outerjoin(Post, (Post.topic == Topic.id) & Post.hidden.is_(False))
++              .where(Topic.hidden.is_(False), Topic.category.in_(boards.keys()))
++              .group_by(Topic.category))
++    for category, topics, posts in db.execute(counts):
++        boards[category].update(topics=topics, posts=posts)
++    ranked = (select(Topic.category, Topic.slug, Topic.title, Post.id, Post.created, User.username,
++                     func.row_number().over(partition_by=Topic.category,
++                                            order_by=(Post.created.desc(), Post.id.desc())).label("recent"),
++                     func.row_number().over(partition_by=Topic.id, order_by=Post.id).label("position"))
++              .join(Post, Post.topic == Topic.id).join(User, User.id == Post.author)
++              .where(Topic.hidden.is_(False), Post.hidden.is_(False), Topic.category.in_(boards.keys()))
++              .subquery())
++    for row in db.execute(select(ranked).where(ranked.c.recent == 1)):
++        boards[row.category]["latest"] = {"slug": row.slug, "title": row.title, "author": row.username,
++                                          "created": row.created, "id": row.id, "page": (row.position - 1) // 50 + 1}
++    return list(boards.values())
++
++
+ @api.get("/forum/topics")
+ def topics(db:DB,user:Viewer,category:str="",q:str=Query("",max_length=100),
+            order:Literal["activity","newest","popular"]="activity",offset:int=Query(0,ge=0,le=10000)):
+diff --git a/frontend/app/[...section]/page.tsx b/frontend/app/[...section]/page.tsx
+index cb118f1..4bfeccd 100644
+--- a/frontend/app/[...section]/page.tsx
++++ b/frontend/app/[...section]/page.tsx
+@@ -1,3 +1,4 @@
++import ForumIndex from "../board";
+ import type { Metadata } from "next";
+ import Link from "next/link";
+ import { headers } from "next/headers";
+@@ -32,9 +33,16 @@ function Media({image,video}:{image?:string,video?:string}){
+ }
+ const mediaFields = [{name:"image",label:"Public image code",required:false},{name:"video",label:"YouTube or Vimeo URL",required:false}];
+ function TopicRows({items}:{items:Topic[]|undefined}){
+- return items?.length?<div className="panel">{items.map(t=><Link className="row" key={t.slug} href={`/forum/${t.slug}`}>
+-  <small>{t.pinned?"Pinned · ":""}{t.category.replaceAll("-"," ")}{t.tags.length?" · "+t.tags.join(", "):""}</small>{t.title}</Link>)}</div>
+-  :<p className="muted">{items?"No matching discussions.":"Discussions are temporarily unavailable."}</p>;
++ if (!items?.length) return <p className="muted">{items ? "No matching discussions." : "Discussions are temporarily unavailable."}</p>;
++ return <section className="topic-list" aria-label="Discussion list">
++   <div className="topic-head"><strong>Topic</strong><strong>Last activity (UTC)</strong></div>
++   {items.map(topic => <div className="topic-entry" key={topic.slug}>
++     <div><Link href={`/forum/${topic.slug}`}>{topic.title}</Link>
++       <small>{[topic.pinned && "Pinned", topic.locked && "Locked", topic.category.replaceAll("-", " "), ...topic.tags].filter(Boolean).join(" · ")}</small>
++     </div>
++     <time dateTime={topic.activity+"Z"}>{topic.activity.slice(0,16).replace("T"," ")}</time>
++   </div>)}
++ </section>;
+ }
+ function ArticleRows({items}:{items:Article[]|undefined}){
+  return items?.length?<div className="panel">{items.map(a=><Link className="row" key={a.slug} href={`/articles/${a.slug}`}><small>{a.category} · {a.locale}</small>{a.title}</Link>)}</div>:<p className="muted">{items?"No published articles match.":"The journal is temporarily unavailable."}</p>;
+@@ -42,6 +50,7 @@ function ArticleRows({items}:{items:Article[]|undefined}){
+ 
+ export default async function Page({params,searchParams}:Route) {
+  const [area,slug,extra]=(await params).section;const query=await searchParams;
++ if(area==="forum" && !slug && !Object.keys(query).length) return <ForumIndex/>;
+  const nonce=(await headers()).get("x-nonce")||undefined;
+  const param=(k:string)=>typeof query[k]==="string"?query[k] as string:"";
+  if(!names[area]||extra||(slug&&!["forum","articles","account","users"].includes(area)))notFound();
+@@ -58,7 +67,7 @@ export default async function Page({params,searchParams}:Route) {
+    <p className="muted">{t.category.replaceAll("-"," ")}</p>
+    <details className="panel"><summary>Follow this discussion</summary><Form path="/forum/actions" method="PUT" label="Follow" fixed={{target:t.id,kind:"follow"}}/><Form path="/forum/actions" method="PUT" label="Unfollow" fixed={{target:t.id,kind:"follow",enabled:false}}/></details>
+    {!!t.poll.length&&<section className="panel"><h2>Poll</h2>{t.poll.map((o,i)=><Form key={o+i} path="/forum/actions" method="PUT" label={o+" · "+(t.votes[i]||0)+" votes"} fixed={{target:t.id,kind:"vote",value:i}}/>)}</section>}
+-   {t.posts.map(p=><article className="panel post" key={p.id} id={`post-${p.id}`}><strong>{p.author}</strong> <small>{new Date(p.created+"Z").toLocaleDateString("en-GB",{timeZone:"UTC"})}</small>
++   {t.posts.map(p=><article className="panel post" key={p.id} id={`post-${p.id}`}><div className="post-byline"><strong>{p.author}</strong> <small>{new Date(p.created+"Z").toLocaleDateString("en-GB",{timeZone:"UTC"})}</small></div>
+     {p.quote&&<p><a href={`#post-${p.quote}`}>In reply to post {p.quote}</a></p>}<p className="bodytext">{p.body}</p><Media image={p.image} video={p.video}/><PostTranslation post={p.id}/>
+     <details><summary>Post actions · {p.reactions} reactions</summary>
+      <Form path="/forum/actions" method="PUT" label="React" fixed={{target:p.id,kind:"react"}}/>
+@@ -75,11 +84,12 @@ export default async function Page({params,searchParams}:Route) {
+  } else if(area==="forum"||area==="search"){
+   const filter=new URLSearchParams({q:search,category:param("category"),order:param("order")||"activity",offset:String(offset)});
+   const [topics,groups,articles]=await Promise.all([available<Topic[]>("/forum/topics?"+filter),available<Group[]>("/forum/categories"),area==="search"?available<Article[]>("/articles?q="+encodeURIComponent(search)):undefined]);
++  if(area==="forum") title=groups?.find(group=>group.slug===param("category"))?.title || "Discussions";
+   body=<>
+    <form method="get" className="inline"><label>Search {area==="search"?"articles and discussions":"discussions"}<input name="q" defaultValue={search}/></label>
+     <label>Category<select name="category" defaultValue={param("category")}><option value="">All categories</option>{groups?.map(g=><option key={g.slug} value={g.slug}>{g.title}</option>)}</select></label>
+     <label>Sort<select name="order" defaultValue={param("order")||"activity"}><option value="activity">Recent activity</option><option value="newest">Newest</option><option value="popular">Popular</option></select></label><button>Search</button></form>
+-   {area==="forum"&&groups?.length&&<details className="panel"><summary>Start a discussion</summary><Form path="/forum/topics" label="Publish topic" next="/forum/:slug" fields={[
++   {area==="forum"&&groups?.length&&<details id="compose" open={param("compose")==="1"} className="panel"><summary>Start a discussion</summary><Form path="/forum/topics" label="Publish topic" next="/forum/:slug" fields={[
+     {name:"title",label:"Title"},{name:"category",label:"Category",options:groups.map(g=>g.title),values:groups.map(g=>g.slug)},{name:"body",label:"Post",type:"textarea"},
+     {name:"tags",label:"Tags (one per line)",type:"list",required:false},{name:"poll",label:"Poll options (one per line)",type:"list",required:false},...mediaFields
+    ]}/></details>}
+@@ -123,7 +133,7 @@ export default async function Page({params,searchParams}:Route) {
+   if(!slug)notFound();const profile=await available<{username:string,country:string,club:string,level:string,reputation:number,posts:{topic:string,id:number,body:string}[]}>("/users/"+safeSlug);
+   if(!profile)notFound();title=profile.username;body=<section className="panel"><p>{profile.country}</p><p>{profile.club}</p><p>{profile.level} · {profile.reputation} reputation points</p>{profile.posts.map(p=><Link className="row" key={p.id} href={`/forum/${p.topic}#post-${p.id}`}>{p.body}</Link>)}</section>;
+  }
+- return <div className="shell page">
++ return <div className={area==="forum"?"shell page forum-page":"shell page"}>
+   <div className="inline"><Link href="/">Home</Link>{slug&&<Link href={`/${area}`}>{names[area]}</Link>}<Link href="/search">Search</Link></div>
+   <h1>{title}</h1>{body}
+   {indexing&&["forum","articles"].includes(area)&&<script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{__html:jsonLd({"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Home",item:origin},{"@type":"ListItem",position:2,name:names[area],item:`${origin}/${area}`},...(slug?[{"@type":"ListItem",position:3,name:title,item:`${origin}/${area}/${safeSlug}`}]:[])]})}}/>}
+diff --git a/frontend/app/board.tsx b/frontend/app/board.tsx
+new file mode 100644
+index 0000000..5a3de15
+--- /dev/null
++++ b/frontend/app/board.tsx
+@@ -0,0 +1,29 @@
++import Link from "next/link";
++import { available } from "./data";
++
++type Board = {
++  title: string; slug: string; group: string; topics: number; posts: number;
++  latest: null | { title: string; slug: string; author: string; created: string; id: number; page: number };
++};
++const priority = ["Scorer World", "Football Community", "Community Creations"];
++
++export default async function ForumIndex() {
++  const boards = await available<Board[]>("/forum/index");
++  const groups = [...new Set(boards?.map(board => board.group))];
++  const ordered = [...priority.filter(group => groups.includes(group)), ...groups.filter(group => !priority.includes(group))];
++  return <div className="shell forum-index">
++    <header className="forum-heading"><div><h1>Community forums</h1><p>Scorer World</p></div>
++      <form action="/forum" role="search"><input aria-label="Search discussions" name="q" placeholder="Search discussions" maxLength={100}/><button>Search</button></form>
++    </header>
++    <nav className="board-tools" aria-label="Forum tools"><strong>Forum index</strong><Link href="/forum?order=activity">Recent discussions</Link><Link href="/forum?order=newest&compose=1#compose">Start a discussion</Link></nav>
++    {ordered.map(group => <section key={group} className="board-group"><h2>{group}</h2>
++      <table><thead><tr><th>Forum</th><th>Topics</th><th>Posts</th><th>Last post</th></tr></thead><tbody>
++      {boards?.filter(board => board.group === group).map(board => <tr key={board.slug}>
++        <th scope="row"><Link href={'/forum?category='+encodeURIComponent(board.slug)}>{board.title}</Link></th>
++        <td>{board.topics}</td><td>{board.posts}</td>
++        <td>{board.latest ? <><Link href={'/forum/'+board.latest.slug+'?page='+board.latest.page+'#post-'+board.latest.id}>{board.latest.title}</Link>
++          <small>{board.latest.author} · {board.latest.created.slice(0,16).replace("T"," ")} UTC</small></> : <small>No posts yet</small>}</td>
++      </tr>)}</tbody></table></section>)}
++    {!boards?.length && <p className="notice">{boards ? "No public forums yet." : "The forum index is temporarily unavailable."} <Link href="/forum?order=activity">Browse discussions</Link></p>}
++  </div>;
++}
+diff --git a/frontend/app/clubhouse/page.tsx b/frontend/app/clubhouse/page.tsx
+new file mode 100644
+index 0000000..9ce27d3
+--- /dev/null
++++ b/frontend/app/clubhouse/page.tsx
+@@ -0,0 +1,52 @@
++import Link from "next/link";
++import { InstallLink } from "../actions";
++import { available, Topic, Article, Challenge } from "../data";
++export const dynamic = "force-dynamic";
++
++export default async function Home() {
++  const [counts, topics, articles, challenges] = await Promise.all([
++    available<Record<string,number>>("/community"), available<Topic[]>("/forum/topics?order=popular"),
++    available<Article[]>("/articles"), available<Challenge[]>("/challenges")
++  ]);
++  const play = process.env.HUB_PLAY_URL;
++  const trailer = process.env.HUB_TRAILER_URL;
++  return <>
++    <section className="hero">
++      <div className="shell hero-inner">
++        <p className="eyebrow">THE FOOTBALL CAREER GAME</p>
++        <h1>Every career<br/>has a <em>story.</em></h1>
++        <p className="intro">Build your football legacy in Scorer World. Share your seasons, trade tactics and take on the next challenge with the community.</p>
++        <div className="buttons">{play && <InstallLink href={play}/>}
++          <Link className={play ? "button" : "button primary"} href="/forum">Explore the forum</Link>
++          <Link className="button" href="/account">Join the community</Link>
++        </div>
++      </div>
++    </section>
++    {counts && <div className="scoreline"><div className="shell">
++      <div><strong>{counts.members}</strong><span>Members</span></div>
++      <div><strong>{counts.discussions}</strong><span>Discussions</span></div>
++      <div><strong>{counts.articles}</strong><span>Articles</span></div>
++    </div></div>}
++    <div className="shell sections">
++      <section className="two">
++        <div className="panel"><p className="eyebrow">THE JOURNAL</p><h2>Latest articles</h2>
++          {articles?.slice(0,3).map(a=><Link className="row" key={a.slug} href={`/articles/${a.slug}`}><small>{a.category}</small>{a.title}</Link>)}
++          {!articles?.length && <p className="muted">{articles ? "No articles have been published yet." : "Articles are temporarily unavailable."}</p>}
++          <Link href="/articles" className="textlink">Browse the journal</Link>
++        </div>
++        <div className="panel"><p className="eyebrow">THE CLUBHOUSE</p><h2>Popular discussions</h2>
++          {topics?.slice(0,3).map(t=><Link className="row" key={t.slug} href={`/forum/${t.slug}`}>{t.title}</Link>)}
++          {!topics?.length && <p className="muted">{topics ? "No public discussions yet." : "Discussions are temporarily unavailable."}</p>}
++          <Link href="/forum" className="textlink">Open the forum</Link>
++        </div>
++      </section>
++      <section className="two"><div className="panel"><h2>World rankings</h2><p>Browse results shared by Scorer World players.</p><Link className="textlink" href="/rankings">View rankings</Link></div>
++        <div className="panel"><h2>Weekly challenge</h2><p>{challenges?.find(c=>c.cadence==="weekly"&&c.state==="active")?.title || "No active weekly challenge."}</p><Link className="textlink" href="/challenges">Browse challenges</Link></div></section>
++      <section className="feature"><div><p className="eyebrow">ON THE PITCH</p><h2>Retro Career</h2><p>Train, earn your place in the squad and build your career one match at a time.</p>
++        <h2>Road to Glory</h2><p>Share your rise through the divisions and compare your progress in community challenges.</p>
++        {trailer && <a className="textlink" href={trailer}>Watch the trailer</a>}</div>
++        <img src="/training.png" alt="Scorer World training screen, with a player seated in the locker room" width="960" height="540" loading="lazy"/>
++      </section>
++    </div>
++  </>;
++}
+diff --git a/frontend/app/layout.tsx b/frontend/app/layout.tsx
+index bac2677..8e389bd 100644
+--- a/frontend/app/layout.tsx
++++ b/frontend/app/layout.tsx
+@@ -15,7 +15,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
+     <a className="skip" href="#main">Skip to content</a>
+     <header><div className="shell navigation">
+       <Link href="/" className="brand"><img src="/scorer.png" alt="" width="42" height="42"/><span>SCORER<span className="green"> WORLD</span><small>COMMUNITY HUB</small></span></Link>
+-      <nav aria-label="Main"><Link href="/forum">Forum</Link><Link href="/articles">Journal</Link><Link href="/rankings">Rankings</Link><Link href="/challenges">Challenges</Link></nav>
++      <nav aria-label="Main"><Link href="/forum">Forum</Link><Link href="/clubhouse">Clubhouse</Link><Link href="/articles">Journal</Link><Link href="/rankings">Rankings</Link><Link href="/challenges">Challenges</Link></nav>
+       <div className="nav-actions"><Theme/><Link href="/account">Account</Link></div>
+     </div></header>
+     <main id="main">{children}</main>
+diff --git a/frontend/app/page.tsx b/frontend/app/page.tsx
+index 48b7c1e..3da8bdb 100644
+--- a/frontend/app/page.tsx
++++ b/frontend/app/page.tsx
+@@ -1,52 +1,2 @@
+-import Link from "next/link";
+-import { InstallLink } from "./actions";
+-import { available, Topic, Article, Challenge } from "./data";
++export { default } from "./board";
+ export const dynamic = "force-dynamic";
+-
+-export default async function Home() {
+-  const [counts, topics, articles, challenges] = await Promise.all([
+-    available<Record<string,number>>("/community"), available<Topic[]>("/forum/topics?order=popular"),
+-    available<Article[]>("/articles"), available<Challenge[]>("/challenges")
+-  ]);
+-  const play = process.env.HUB_PLAY_URL;
+-  const trailer = process.env.HUB_TRAILER_URL;
+-  return <>
+-    <section className="hero">
+-      <div className="shell hero-inner">
+-        <p className="eyebrow">THE FOOTBALL CAREER GAME</p>
+-        <h1>Every career<br/>has a <em>story.</em></h1>
+-        <p className="intro">Build your football legacy in Scorer World. Share your seasons, trade tactics and take on the next challenge with the community.</p>
+-        <div className="buttons">{play && <InstallLink href={play}/>}
+-          <Link className={play ? "button" : "button primary"} href="/forum">Explore the forum</Link>
+-          <Link className="button" href="/account">Join the community</Link>
+-        </div>
+-      </div>
+-    </section>
+-    {counts && <div className="scoreline"><div className="shell">
+-      <div><strong>{counts.members}</strong><span>Members</span></div>
+-      <div><strong>{counts.discussions}</strong><span>Discussions</span></div>
+-      <div><strong>{counts.articles}</strong><span>Articles</span></div>
+-    </div></div>}
+-    <div className="shell sections">
+-      <section className="two">
+-        <div className="panel"><p className="eyebrow">THE JOURNAL</p><h2>Latest articles</h2>
+-          {articles?.slice(0,3).map(a=><Link className="row" key={a.slug} href={`/articles/${a.slug}`}><small>{a.category}</small>{a.title}</Link>)}
+-          {!articles?.length && <p className="muted">{articles ? "No articles have been published yet." : "Articles are temporarily unavailable."}</p>}
+-          <Link href="/articles" className="textlink">Browse the journal</Link>
+-        </div>
+-        <div className="panel"><p className="eyebrow">THE CLUBHOUSE</p><h2>Popular discussions</h2>
+-          {topics?.slice(0,3).map(t=><Link className="row" key={t.slug} href={`/forum/${t.slug}`}>{t.title}</Link>)}
+-          {!topics?.length && <p className="muted">{topics ? "No public discussions yet." : "Discussions are temporarily unavailable."}</p>}
+-          <Link href="/forum" className="textlink">Open the forum</Link>
+-        </div>
+-      </section>
+-      <section className="two"><div className="panel"><h2>World rankings</h2><p>Browse results shared by Scorer World players.</p><Link className="textlink" href="/rankings">View rankings</Link></div>
+-        <div className="panel"><h2>Weekly challenge</h2><p>{challenges?.find(c=>c.cadence==="weekly"&&c.state==="active")?.title || "No active weekly challenge."}</p><Link className="textlink" href="/challenges">Browse challenges</Link></div></section>
+-      <section className="feature"><div><p className="eyebrow">ON THE PITCH</p><h2>Retro Career</h2><p>Train, earn your place in the squad and build your career one match at a time.</p>
+-        <h2>Road to Glory</h2><p>Share your rise through the divisions and compare your progress in community challenges.</p>
+-        {trailer && <a className="textlink" href={trailer}>Watch the trailer</a>}</div>
+-        <img src="/training.png" alt="Scorer World training screen, with a player seated in the locker room" width="960" height="540" loading="lazy"/>
+-      </section>
+-    </div>
+-  </>;
+-}
+diff --git a/frontend/app/theme.css b/frontend/app/theme.css
+index c3ab095..003a06b 100644
+--- a/frontend/app/theme.css
++++ b/frontend/app/theme.css
+@@ -2,3 +2,45 @@
+ html[data-theme=light]{color-scheme:light;--bg:#f3faf6;--surface:#fff;--surface2:#e4f0e8;--ink:#132520;--muted:#3b554a;--line:#afc7bd;--green:#11643f;--on:white}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6}a{color:inherit;text-underline-offset:.19em}a:hover{color:var(--green)}:focus-visible{outline:3px solid var(--green);outline-offset:4px}select,input,button,textarea{font:inherit}img{max-width:100%;object-fit:contain}.shell{width:min(1160px,calc(100% - 2rem));margin:auto}.navigation,footer .shell{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}header{background:var(--surface);border-bottom:1px solid var(--line)}.navigation{min-height:74px}.brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;font-weight:900;letter-spacing:.08em;line-height:1.05}.brand img{border-radius:.55rem}.brand small{display:block;font-size:.72rem;letter-spacing:.14em;margin-top:.3rem;color:var(--muted)}nav,.nav-actions,.buttons{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}nav a,.nav-actions a{font-size:.95rem;text-decoration:none;font-weight:650}.green,.eyebrow,.textlink{color:var(--green)}.eyebrow{font-size:.86rem;font-weight:800;letter-spacing:.16em;margin:0}.hero{background:linear-gradient(90deg,#071612 10%,#071612d9 46%,#07161245),url('/stadium.png') center 55%/cover;color:#fff;border-bottom:1px solid var(--line)}.hero .eyebrow{color:#8df7bd}.hero-inner{padding:clamp(3rem,9vw,8rem) 0}.hero h1{font-size:clamp(3.2rem,9vw,7rem);letter-spacing:-.07em;line-height:.89;margin:.8rem 0 1.3rem;font-weight:900}.hero em{color:#91f5ba}.hero .intro{max-width:34rem;color:#d9ebe1;font-size:1.15rem}.hero .button{background:#10221d;color:white;border-color:#6b9b85}.hero .primary{color:#082719;background:#91f5ba;border-color:#91f5ba}.button,button{display:inline-block;min-height:44px;padding:.5rem .85rem;border:1px solid var(--line);border-radius:.55rem;background:var(--surface2);color:var(--ink);font-weight:700;text-decoration:none;cursor:pointer}.button:hover,button:hover{border-color:var(--green)}.primary{color:var(--on);background:var(--green);border-color:var(--green)}.scoreline{background:var(--surface);border-bottom:1px solid var(--line)}.scoreline .shell{display:grid;grid-template-columns:repeat(3,1fr)}.scoreline .shell>div{display:flex;justify-content:center;align-items:center;gap:.65rem;padding:1rem}.scoreline strong{font-size:1.7rem;color:var(--green)}.scoreline span,.muted,small{color:var(--muted)}.sections{padding-block:2rem;display:grid;gap:1.25rem}.two,.feature{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:stretch}.panel,.feature{background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,1.8rem)}.feature{align-items:center}.feature img{height:auto;border-radius:.6rem}.row{display:block;padding:.75rem 0;border-top:1px solid var(--line);text-decoration:none;font-weight:650}.row small{display:block}.textlink{font-weight:700;display:inline-block;margin-top:.35rem}.page{padding-block:2.5rem;min-height:70vh}.page>h1{font-size:clamp(2rem,5vw,3.9rem);line-height:1.08}.page>*+*{margin-top:1rem}h2{margin:.15rem 0 .7rem;letter-spacing:-.025em}form{display:grid;gap:.65rem;margin-block:.6rem}label{display:grid;gap:.2rem;font-weight:600}input,select,textarea{max-width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:.45rem;padding:.55rem}.inline{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}.bodytext{white-space:pre-wrap;overflow-wrap:anywhere}.post{margin-bottom:1rem}.post .buttons{gap:.4rem}footer{border-top:1px solid var(--line);padding-block:1.3rem;color:var(--muted)}.skip{position:absolute;top:-200px;left:1rem}.skip:focus{top:1rem;background:var(--surface);z-index:2}.notice{border-left:3px solid var(--green);padding-left:.65rem}.list{display:grid;gap:.65rem}.stack{display:grid;gap:1rem}.controls button{margin:.2rem}.ranking{padding-left:1.7rem}.ranking li{padding:.5rem;border-bottom:1px solid var(--line)}@media(max-width:670px){.two,.feature{grid-template-columns:1fr}.navigation{padding-block:.65rem}nav{order:3;width:100%;gap:1rem}.scoreline .shell>div{flex-direction:column;gap:0;text-align:center;padding:.75rem .2rem}.hero{background-position:65% center}.hero-inner{padding-block:4rem}.panel{border-radius:.65rem}}@media(prefers-reduced-motion:no-preference){a,button{transition:color .15s,border-color .15s,background .15s}}
+ .post img,.page article img{display:block;height:auto;max-height:560px;margin:1rem 0;object-position:left}
++
++/* Compact forum tables use the active Scorer theme. */
++.forum-index {padding-block:1.4rem 3rem}
++.forum-heading {display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.6rem;background:linear-gradient(90deg,#0a2423 15%,#0a2423dc 65%,#0a24239c),url('/stadium.png') center 49%/cover;color:white;border-top:3px solid #78dbad}
++.forum-heading h1,.forum-page>h1 {font-size:clamp(1.8rem,4vw,2.65rem);line-height:1.12;letter-spacing:-.045em;margin:0}
++.forum-heading p {margin:.35rem 0 0;color:#c9e6d7}
++.forum-heading form {display:flex;gap:.35rem;max-width:100%;margin:0}
++.forum-heading input {width:min(15rem,60vw);min-width:0;background:#fff;color:#162d26}
++.board-tools {padding:.7rem 1rem;background:var(--surface2);border:1px solid var(--line);gap:.8rem 1.5rem}
++.board-tools strong {color:var(--green)}
++.board-group {margin-top:1.4rem;border:1px solid var(--line)}
++.board-group h2 {margin:0;padding:.45rem .9rem;background:#215344;color:#fff;font-size:1.06rem;letter-spacing:.01em}
++.board-group table {border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
++.board-group th,.board-group td {text-align:left;padding:.55rem .85rem;overflow-wrap:anywhere}
++.board-group thead {background:var(--surface2);color:var(--muted);font-size:.85rem}
++.board-group tbody tr {background:var(--surface);border-top:1px solid var(--line)}
++.board-group tbody tr:nth-child(even) {background:var(--bg)}
++.board-group tr>:is(:nth-child(2),:nth-child(3)) {width:9%;text-align:center}
++.board-group tr>:last-child {width:34%}
++.board-group a {text-decoration:none}
++.board-group a:hover {text-decoration:underline}
++.board-group small {display:block;font-size:.82rem}
++.forum-page .panel {border-radius:.25rem;padding:1rem}
++.forum-page .row {padding:.55rem .75rem}
++.forum-page .post {padding:0 1rem 1rem}
++.post-byline {display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:0 -1rem .65rem;padding:.55rem 1rem;background:var(--surface2);border-bottom:1px solid var(--line)}
++@media(max-width:640px){
++  .forum-index {width:calc(100% - 1rem)}
++  .forum-heading {padding:1rem}
++  .board-group tr>:is(:nth-child(2),:nth-child(3)) {display:none}
++  .board-group tr>:last-child {width:44%}
++  .board-group th,.board-group td {padding:.55rem}
++  .board-tools {gap:.5rem 1rem}
++}
++.topic-list {border:1px solid var(--line)}
++.topic-head,.topic-entry {display:grid;grid-template-columns:minmax(0,1fr) 10rem;gap:.7rem;align-items:center;padding:.54rem .85rem}
++.topic-head {background:#215344;color:white;font-size:.9rem}
++.topic-entry {border-top:1px solid var(--line);background:var(--surface);overflow-wrap:anywhere}
++.topic-entry:nth-child(odd) {background:var(--bg)}
++.topic-entry a {font-weight:650}
++.topic-entry small,.topic-entry time {display:block;color:var(--muted);font-size:.84rem}
++@media(max-width:550px){.topic-head,.topic-entry {grid-template-columns:minmax(0,1fr) 6rem}}
