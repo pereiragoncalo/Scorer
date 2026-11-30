@@ -256,6 +256,10 @@ class CareerMenu(BoxLayout):
             brand.add_widget(MenuTile('COMPETITIONS', lambda: self.body.choose()))
             header.height = dp(52)
         header.add_widget(brand)
+        if self.game.view == 'leaderboard' and edition.is_world():
+            from forum_sharing import open_composer
+            header.add_widget(MenuTile('FORUM', lambda: open_composer(self.game),
+                                       size_hint_x=None, width=dp(76)))
         self.hub_header_actions = None
         if self.game.view not in ('hub','help'):
             help_button=MenuTile('HELP',lambda:self.action('help'));help_button.size_hint_x=None;help_button.width=dp(64);header.add_widget(help_button)
